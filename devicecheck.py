@@ -469,7 +469,8 @@ def append_replay_capture(record, path_override):
     if directory and not os.path.isdir(directory):
         os.makedirs(directory, exist_ok=True)
     with open(path, "a", encoding="utf-8", newline="") as f:
-        f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+        # 3 empty lines between entries, matching the server's capture file layout
+        f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n\n\n\n")
     print("Replay recorded : %s" % path)
 
 
