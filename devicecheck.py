@@ -440,6 +440,13 @@ def run(args):
     if saved is not None:
         captures = [saved["capture"]]
     else:
+        if not args.capture_file and not os.path.isfile(capture_file):
+            directory = os.path.dirname(capture_file)
+            if directory and not os.path.isdir(directory):
+                os.makedirs(directory, exist_ok=True)
+            with open(capture_file, "a", encoding="utf-8"):
+                pass
+            print("Created empty capture file: %s" % capture_file)
         captures = read_capture_objects(capture_file, args.max_scan)
 
     if args.list:
