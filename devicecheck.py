@@ -3,26 +3,26 @@
 
 Examples:
   # latest captured login/init/blocked check, all settings only
-  python tools/devicecheck.py
+  python tools/replay-devicecheck.py
 
   # find the capture linked to a user's latest login attempt by CMID
-  python tools/devicecheck.py --cmid 12345
+  python tools/replay-devicecheck.py --cmid 12345
 
   # replay that exact request against the live webservice
-  python tools/devicecheck.py --cmid 12345 --replay --url http://localhost:9000/DeviceCheck.ashx
+  python tools/replay-devicecheck.py --cmid 12345 --replay --url http://localhost:9000/DeviceCheck.ashx
 
   # list recent captures
-  python tools/devicecheck.py --list --last 20
+  python tools/replay-devicecheck.py --list --last 20
 
   # save the full capture + login context as one JSON file
-  python tools/devicecheck.py --cmid 12345 --save-json user-12345.json
+  python tools/replay-devicecheck.py --cmid 12345 --save-json user-12345.json
 
   # display or replay from the saved JSON file
-  python tools/devicecheck.py --from-json user-12345.json
-  python tools/devicecheck.py --from-json user-12345.json --replay
+  python tools/replay-devicecheck.py --from-json user-12345.json
+  python tools/replay-devicecheck.py --from-json user-12345.json --replay
 
-Every run is also appended to ReplayDeviceCheck.log in the log directory
-(--log-dir, default C:\\CmuneLog) so replays are auditable.
+Every run is also appended to devicecheck.log in the directory where the tool
+runs (not in the capture log directory), so replays are auditable.
 """
 
 import argparse
@@ -36,7 +36,7 @@ import urllib.request
 
 DEFAULT_LOG_DIR = r"C:\CmuneLog"
 CAPTURE_FILE = "DeviceCheckCapture.jsonl"
-REPLAY_LOG_FILE = "ReplayDeviceCheck.log"
+REPLAY_LOG_FILE = "devicecheck.log"
 DEFAULT_URL = "http://localhost:9000/DeviceCheck.ashx"
 
 
@@ -79,7 +79,7 @@ def parse_args(argv):
     p.add_argument("--list", action="store_true", help="List recent captures instead of showing one")
     p.add_argument("--replay", action="store_true", help="POST the exact captured snapshot and headers to --url")
     p.add_argument("--raw-json", action="store_true", help="Print the raw captured snapshot body instead of flattened settings")
-    p.add_argument("--replay-log", default="", help="Log file for this tool's output (default %s in --log-dir)" % REPLAY_LOG_FILE)
+    p.add_argument("--replay-log", default="", help="Log file for this tool's output (default %s in the directory where the tool runs)" % REPLAY_LOG_FILE)
     return p.parse_args(normalized)
 
 
@@ -534,13 +534,13 @@ def main(argv=None):
         if hasattr(sys.stderr, "reconfigure"):
             sys.stderr.reconfigure(errors="replace")
         args = parse_args(sys.argv[1:] if argv is None else argv)
-        log_path = args.replay_log or os.path.join(args.log_dir, REPLAY_LOG_FILE)
+        log_path = args.replay_log or os.path.join(os.getcwd(), REPLAY_LOG_FILE)
         directory = os.path.dirname(log_path)
         if directory and not os.path.isdir(directory):
             os.makedirs(directory, exist_ok=True)
         log_file = open(log_path, "a", encoding="utf-8")
         log_file.write(
-            "\n=== ReplayDeviceCheck %s %s ===\n"
+            "\n=== devicecheck %s %s ===\n"
             % (now_utc(), " ".join(sys.argv[1:] if argv is None else argv))
         )
         log_file.flush()
