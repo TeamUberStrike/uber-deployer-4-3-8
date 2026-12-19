@@ -22,7 +22,8 @@ Examples:
   python tools/replay-devicecheck.py --from-json user-12345.json --replay
 
 Every run is also appended to devicecheck.log in the directory where the tool
-runs (not in the capture log directory), so replays are auditable.
+runs, and the capture file DeviceCheckCapture.jsonl is read from that same
+directory by default (override either with --replay-log / --log-dir).
 """
 
 import argparse
@@ -34,7 +35,7 @@ import sys
 import urllib.error
 import urllib.request
 
-DEFAULT_LOG_DIR = r"C:\CmuneLog"
+DEFAULT_LOG_DIR = os.getcwd()  # tool runs against captures in its own directory; override with --log-dir
 CAPTURE_FILE = "DeviceCheckCapture.jsonl"
 REPLAY_LOG_FILE = "devicecheck.log"
 DEFAULT_URL = "http://localhost:9000/DeviceCheck.ashx"
@@ -70,7 +71,7 @@ def parse_args(argv):
     p.add_argument("--tid", default="", help="Capture token id (16 hex chars) from DeviceLock.log tid=")
     p.add_argument("--last", type=int, default=None, help="Select the Nth latest capture (default 1); with --list show N (default 20)")
     p.add_argument("--max-scan", type=int, default=5000, help="Number of tail lines to scan in each log (default 5000)")
-    p.add_argument("--log-dir", default=DEFAULT_LOG_DIR, help=r"Directory containing DeviceCheckCapture.jsonl and DeviceLock.log (default C:\CmuneLog)")
+    p.add_argument("--log-dir", default=DEFAULT_LOG_DIR, help="Directory containing DeviceCheckCapture.jsonl and DeviceLock.log (default: the directory where the tool runs)")
     p.add_argument("--capture-file", default="", help="Path to DeviceCheckCapture.jsonl")
     p.add_argument("--lock-log", default="", help="Path to DeviceLock.log")
     p.add_argument("--from-json", default="", help="Load a capture (or saved capture document) from a JSON file")
