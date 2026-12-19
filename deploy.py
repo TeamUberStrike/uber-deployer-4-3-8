@@ -41,7 +41,8 @@ def main():
         scp.put("setupWindowsCallback.ps1", remote_deploy_path)
 
     if args.service_type == "tools":
-        tool_name = "replay-devicecheck.py"
+        tool_name = "devicecheck.py"
+        legacy_tool_name = "replay-devicecheck.py"
         tool_path = args.path or os.path.join(os.getcwd(), tool_name)
         tool_path = os.path.abspath(os.path.expanduser(tool_path))
         if os.path.isdir(tool_path):
@@ -54,6 +55,8 @@ def main():
         ssh_execute(ssh, cmd, remote_logger)
         with SCPClient(ssh.get_transport()) as scp:
             scp.put(tool_path, remote_tools_path)
+        cleanup_cmd = f'powershell -Command "Remove-Item -Path {remote_tools_path}\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue"'
+        ssh_execute(ssh, cleanup_cmd, remote_logger)
         local_logger.info(f"uploaded {tool_name} to {remote_tools_path}")
         ssh.close()
         return
@@ -150,7 +153,7 @@ def parse_arguments():
     parser.add_argument(
         "service_type",
         choices=["webservice", "portal", "callback", "tools"],
-        help="Type of service to deploy ('tools' uploads replay-devicecheck.py to C:/production/tools)"
+        help="Type of service to deploy ('tools' uploads devicecheck.py to C:/production/tools)"
     )
 
     group = parser.add_mutually_exclusive_group(required=False)

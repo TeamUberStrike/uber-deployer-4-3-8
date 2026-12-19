@@ -3,23 +3,23 @@
 
 Examples:
   # latest captured login/init/blocked check, all settings only
-  python tools/replay-devicecheck.py
+  python tools/devicecheck.py
 
   # find the capture linked to a user's latest login attempt by CMID
-  python tools/replay-devicecheck.py --cmid 12345
+  python tools/devicecheck.py --cmid 12345
 
   # replay that exact request against the live webservice
-  python tools/replay-devicecheck.py --cmid 12345 --replay --url http://localhost:9000/DeviceCheck.ashx
+  python tools/devicecheck.py --cmid 12345 --replay --url http://localhost:9000/DeviceCheck.ashx
 
   # list recent captures
-  python tools/replay-devicecheck.py --list --last 20
+  python tools/devicecheck.py --list --last 20
 
   # save the full capture + login context as one JSON file
-  python tools/replay-devicecheck.py --cmid 12345 --save-json user-12345.json
+  python tools/devicecheck.py --cmid 12345 --save-json user-12345.json
 
   # display or replay from the saved JSON file
-  python tools/replay-devicecheck.py --from-json user-12345.json
-  python tools/replay-devicecheck.py --from-json user-12345.json --replay
+  python tools/devicecheck.py --from-json user-12345.json
+  python tools/devicecheck.py --from-json user-12345.json --replay
 
 Every run is also appended to ReplayDeviceCheck.log in the log directory
 (--log-dir, default C:\\CmuneLog) so replays are auditable.
