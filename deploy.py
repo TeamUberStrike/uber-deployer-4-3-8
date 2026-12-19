@@ -42,8 +42,10 @@ def main():
 
     if args.service_type == "tools":
         tool_name = "devicecheck.py"
-        tool_path = args.path or os.path.join(os.getcwd(), tool_name)
-        tool_path = os.path.abspath(os.path.expanduser(tool_path))
+        if not args.path:
+            local_logger.error("--path is required for the tools service type")
+            sys.exit(1)
+        tool_path = os.path.abspath(os.path.expanduser(args.path))
         if os.path.isdir(tool_path):
             tool_path = os.path.join(tool_path, tool_name)
         if not os.path.isfile(tool_path):
