@@ -22,8 +22,9 @@ Examples:
   python tools/replay-devicecheck.py --from-json user-12345.json --replay
 
 Every run is also appended to devicecheck.log in the directory where the tool
-runs, and the capture file DeviceCheckCapture.jsonl is read from that same
-directory by default (override either with --replay-log / --log-dir).
+runs. Captures are read from C:\\CmuneLog by default (--log-dir), and each
+--replay appends one JSON record to DeviceCheckCaptureReplay.jsonl in the
+directory where the tool runs (--replay-capture overrides).
 """
 
 import argparse
@@ -35,8 +36,9 @@ import sys
 import urllib.error
 import urllib.request
 
-DEFAULT_LOG_DIR = os.getcwd()  # tool runs against captures in its own directory; override with --log-dir
+DEFAULT_LOG_DIR = r"C:\CmuneLog"  # captures are written by the webservice here; override with --log-dir
 CAPTURE_FILE = "DeviceCheckCapture.jsonl"
+REPLAY_CAPTURE_FILE = "DeviceCheckCaptureReplay.jsonl"
 REPLAY_LOG_FILE = "devicecheck.log"
 DEFAULT_URL = "http://localhost:9000/DeviceCheck.ashx"
 
@@ -71,7 +73,7 @@ def parse_args(argv):
     p.add_argument("--tid", default="", help="Capture token id (16 hex chars) from DeviceLock.log tid=")
     p.add_argument("--last", type=int, default=None, help="Select the Nth latest capture (default 1); with --list show N (default 20)")
     p.add_argument("--max-scan", type=int, default=5000, help="Number of tail lines to scan in each log (default 5000)")
-    p.add_argument("--log-dir", default=DEFAULT_LOG_DIR, help="Directory containing DeviceCheckCapture.jsonl and DeviceLock.log (default: the directory where the tool runs)")
+    p.add_argument("--log-dir", default=DEFAULT_LOG_DIR, help="Directory containing DeviceCheckCapture.jsonl and DeviceLock.log (default C:\\CmuneLog)")
     p.add_argument("--capture-file", default="", help="Path to DeviceCheckCapture.jsonl")
     p.add_argument("--lock-log", default="", help="Path to DeviceLock.log")
     p.add_argument("--from-json", default="", help="Load a capture (or saved capture document) from a JSON file")
@@ -81,6 +83,7 @@ def parse_args(argv):
     p.add_argument("--replay", action="store_true", help="POST the exact captured snapshot and headers to --url")
     p.add_argument("--raw-json", action="store_true", help="Print the raw captured snapshot body instead of flattened settings")
     p.add_argument("--replay-log", default="", help="Log file for this tool's output (default %s in the directory where the tool runs)" % REPLAY_LOG_FILE)
+    p.add_argument("--replay-capture", default="", help="JSONL file receiving one record per replay (default %s in the directory where the tool runs)" % REPLAY_CAPTURE_FILE)
     return p.parse_args(normalized)
 
 
@@ -374,7 +377,17 @@ def invoke_capture_replay(c, target_url):
             )
         )
         print("Captured reasons: [%s]" % show_reasons(c.get("reasons")))
-        return
+        return {
+            "at": now_utc(),
+            "url": target_url,
+            "capturedId": c.get("id"),
+            "capturedVerdict": c.get("verdict"),
+            "capturedKick": c.get("kick"),
+            "capturedBlock": c.get("block"),
+            "capturedScore": c.get("score"),
+            "replayError": str(e.reason),
+            "capture": c,
+        }
 
     text = raw.decode("utf-8", errors="replace")
     print("Replay HTTP %s: %s" % (status, text))
@@ -382,6 +395,8 @@ def invoke_capture_replay(c, target_url):
         j = json.loads(text)
     except Exception:
         j = None
+    match_verdict = ""
+    match_kick = ""
     if isinstance(j, dict) and j.get("verdict") is not None:
         token = "yes" if j.get("token") else "no"
         response_reasons = show_reasons(j.get("reasons"))
@@ -413,19 +428,49 @@ def invoke_capture_replay(c, target_url):
             )
         )
         print("Captured reasons: [%s]" % show_reasons(c.get("reasons")))
-        verdict_match = (
+        match_verdict = (
             "same"
             if str(j.get("verdict")).lower() == str(c.get("verdict") or "").lower()
             else "DIFFERS"
         )
-        kick_match = (
+        match_kick = (
             "same"
             if bool(j.get("kick")) == bool(c.get("kick"))
             else "DIFFERS"
         )
-        print("Match          : verdict=%s kick=%s" % (verdict_match, kick_match))
+        print("Match          : verdict=%s kick=%s" % (match_verdict, match_kick))
     else:
         print("Replay response was not a device verdict JSON object.")
+
+    return {
+        "at": now_utc(),
+        "url": target_url,
+        "capturedId": c.get("id"),
+        "capturedVerdict": c.get("verdict"),
+        "capturedKick": c.get("kick"),
+        "capturedBlock": c.get("block"),
+        "capturedScore": c.get("score"),
+        "replayStatus": status,
+        "replayVerdict": j.get("verdict") if isinstance(j, dict) else None,
+        "replayKick": j.get("kick") if isinstance(j, dict) else None,
+        "replayToken": bool(j.get("token")) if isinstance(j, dict) else None,
+        "matchVerdict": match_verdict,
+        "matchKick": match_kick,
+        "capture": c,
+        "response": j if isinstance(j, dict) else None,
+    }
+
+
+def append_replay_capture(record, path_override):
+    if record is None:
+        return
+    path = path_override or os.path.join(os.getcwd(), REPLAY_CAPTURE_FILE)
+    directory = os.path.dirname(path)
+    if directory and not os.path.isdir(directory):
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print("Replay recorded : %s" % path)
 
 
 def id_matches(a, b):
@@ -528,7 +573,8 @@ def run(args):
     if args.replay:
         print("")
         print("=== Replay POST %s ===" % args.url)
-        invoke_capture_replay(selected, args.url)
+        record = invoke_capture_replay(selected, args.url)
+        append_replay_capture(record, args.replay_capture)
     else:
         print("Hint: add --replay to POST this exact snapshot+headers to %s" % args.url)
     return 0
