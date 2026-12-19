@@ -42,7 +42,6 @@ def main():
 
     if args.service_type == "tools":
         tool_name = "devicecheck.py"
-        legacy_tool_name = "replay-devicecheck.py"
         tool_path = args.path or os.path.join(os.getcwd(), tool_name)
         tool_path = os.path.abspath(os.path.expanduser(tool_path))
         if os.path.isdir(tool_path):
@@ -55,8 +54,6 @@ def main():
         ssh_execute(ssh, cmd, remote_logger)
         with SCPClient(ssh.get_transport()) as scp:
             scp.put(tool_path, remote_artifacts_path)
-        cleanup_cmd = f'powershell -Command "Remove-Item -Path {remote_deploy_path}tools\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue; Remove-Item -Path {remote_artifacts_path}\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue"'
-        ssh_execute(ssh, cleanup_cmd, remote_logger)
         local_logger.info(f"uploaded {tool_name} to {remote_artifacts_path}")
         ssh.close()
         return
