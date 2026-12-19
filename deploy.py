@@ -47,16 +47,17 @@ def main():
             sys.exit(1)
         tool_path = os.path.abspath(os.path.expanduser(args.path))
         if os.path.isdir(tool_path):
-            tool_path = os.path.join(tool_path, tool_name)
+            direct = os.path.join(tool_path, tool_name)
+            tool_path = direct if os.path.isfile(direct) else os.path.join(tool_path, "tools", tool_name)
         if not os.path.isfile(tool_path):
             local_logger.error(f"Tool does not exist: {tool_path}")
             sys.exit(1)
-        remote_artifacts_path = f"{remote_deploy_path}Artifacts"
-        cmd = f'powershell -Command "New-Item -ItemType Directory -Path {remote_artifacts_path} -Force"'
+        remote_tools_path = f"{remote_deploy_path}Artifacts/tools"
+        cmd = f'powershell -Command "New-Item -ItemType Directory -Path {remote_tools_path} -Force"'
         ssh_execute(ssh, cmd, remote_logger)
         with SCPClient(ssh.get_transport()) as scp:
-            scp.put(tool_path, remote_artifacts_path)
-        local_logger.info(f"uploaded {tool_name} to {remote_artifacts_path}")
+            scp.put(tool_path, remote_tools_path)
+        local_logger.info(f"uploaded {tool_name} to {remote_tools_path}")
         ssh.close()
         return
 
@@ -152,7 +153,7 @@ def parse_arguments():
     parser.add_argument(
         "service_type",
         choices=["webservice", "portal", "callback", "tools"],
-        help="Type of service to deploy ('tools' uploads devicecheck.py to C:/production/Artifacts)"
+        help="Type of service to deploy ('tools' uploads devicecheck.py to C:/production/Artifacts/tools)"
     )
 
     group = parser.add_mutually_exclusive_group(required=False)
