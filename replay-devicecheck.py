@@ -20,6 +20,9 @@ Examples:
   # display or replay from the saved JSON file
   python tools/replay-devicecheck.py --from-json user-12345.json
   python tools/replay-devicecheck.py --from-json user-12345.json --replay
+
+Every run is also appended to ReplayDeviceCheck.log in the log directory
+(--log-dir, default C:\\CmuneLog) so replays are auditable.
 """
 
 import argparse
@@ -33,6 +36,7 @@ import urllib.request
 
 DEFAULT_LOG_DIR = r"C:\CmuneLog"
 CAPTURE_FILE = "DeviceCheckCapture.jsonl"
+REPLAY_LOG_FILE = "ReplayDeviceCheck.log"
 DEFAULT_URL = "http://localhost:9000/DeviceCheck.ashx"
 
 
@@ -75,6 +79,7 @@ def parse_args(argv):
     p.add_argument("--list", action="store_true", help="List recent captures instead of showing one")
     p.add_argument("--replay", action="store_true", help="POST the exact captured snapshot and headers to --url")
     p.add_argument("--raw-json", action="store_true", help="Print the raw captured snapshot body instead of flattened settings")
+    p.add_argument("--replay-log", default="", help="Log file for this tool's output (default %s in --log-dir)" % REPLAY_LOG_FILE)
     return p.parse_args(normalized)
 
 
@@ -84,6 +89,33 @@ def ps_str(value):
     if isinstance(value, bool):
         return "True" if value else "False"
     return str(value)
+
+
+def now_utc():
+    n = datetime.datetime.now(datetime.timezone.utc)
+    return n.strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % (n.microsecond // 1000)
+
+
+class Tee(object):
+    """Copies everything written to stdout into a log file as well."""
+
+    def __init__(self, stream, log_file):
+        self.stream = stream
+        self.log_file = log_file
+
+    def write(self, data):
+        self.stream.write(data)
+        self.log_file.write(data)
+
+    def flush(self):
+        self.stream.flush()
+        self.log_file.flush()
+
+    def isatty(self):
+        return self.stream.isatty()
+
+    def reconfigure(self, **kwargs):
+        pass
 
 
 def tail_lines(path, count):
@@ -329,24 +361,70 @@ def invoke_capture_replay(c, target_url):
         status = e.code
         raw = e.read()
         e.close()
+    except urllib.error.URLError as e:
+        print("Replay failed : %s" % e.reason)
+        print(
+            "Captured      : verdict=%s kick=%s block=%s score=%s"
+            % (
+                ps_str(c.get("verdict")),
+                ps_str(c.get("kick")),
+                ps_str(c.get("block")),
+                ps_str(c.get("score")),
+            )
+        )
+        print("Captured reasons: [%s]" % show_reasons(c.get("reasons")))
+        return
 
     text = raw.decode("utf-8", errors="replace")
     print("Replay HTTP %s: %s" % (status, text))
     try:
         j = json.loads(text)
-        if isinstance(j, dict) and j.get("verdict") is not None:
-            token = "yes" if j.get("token") else "no"
-            print(
-                "Replay result: verdict=%s kick=%s token=%s reasons=%s"
-                % (
-                    ps_str(j.get("verdict")),
-                    ps_str(j.get("kick")),
-                    token,
-                    show_reasons(j.get("reasons")),
-                )
-            )
     except Exception:
-        pass
+        j = None
+    if isinstance(j, dict) and j.get("verdict") is not None:
+        token = "yes" if j.get("token") else "no"
+        response_reasons = show_reasons(j.get("reasons"))
+        print(
+            "Replay result  : verdict=%s kick=%s token=%s%s"
+            % (
+                ps_str(j.get("verdict")),
+                ps_str(j.get("kick")),
+                token,
+                " reasons=[%s]" % response_reasons if response_reasons else "",
+            )
+        )
+        print(
+            "Captured       : verdict=%s kick=%s block=%s score=%s"
+            % (
+                ps_str(c.get("verdict")),
+                ps_str(c.get("kick")),
+                ps_str(c.get("block")),
+                ps_str(c.get("score")),
+            )
+        )
+        print(
+            "Captured id    : %s  phase=%s kind=%s ip=%s"
+            % (
+                ps_str(c.get("id")),
+                ps_str(c.get("phase")),
+                ps_str(c.get("kind")),
+                ps_str(c.get("ip")),
+            )
+        )
+        print("Captured reasons: [%s]" % show_reasons(c.get("reasons")))
+        verdict_match = (
+            "same"
+            if str(j.get("verdict")).lower() == str(c.get("verdict") or "").lower()
+            else "DIFFERS"
+        )
+        kick_match = (
+            "same"
+            if bool(j.get("kick")) == bool(c.get("kick"))
+            else "DIFFERS"
+        )
+        print("Match          : verdict=%s kick=%s" % (verdict_match, kick_match))
+    else:
+        print("Replay response was not a device verdict JSON object.")
 
 
 def id_matches(a, b):
@@ -449,18 +527,38 @@ def run(args):
 
 
 def main(argv=None):
+    log_file = None
     try:
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(errors="replace")
         if hasattr(sys.stderr, "reconfigure"):
             sys.stderr.reconfigure(errors="replace")
         args = parse_args(sys.argv[1:] if argv is None else argv)
+        log_path = args.replay_log or os.path.join(args.log_dir, REPLAY_LOG_FILE)
+        directory = os.path.dirname(log_path)
+        if directory and not os.path.isdir(directory):
+            os.makedirs(directory, exist_ok=True)
+        log_file = open(log_path, "a", encoding="utf-8")
+        log_file.write(
+            "\n=== ReplayDeviceCheck %s %s ===\n"
+            % (now_utc(), " ".join(sys.argv[1:] if argv is None else argv))
+        )
+        log_file.flush()
+        sys.stdout = Tee(sys.stdout, log_file)
         return run(args)
     except KeyboardInterrupt:
         return 130
     except Exception as e:
         print("ERROR: %s" % e)
         return 1
+    finally:
+        if log_file is not None:
+            try:
+                sys.stdout = sys.__stdout__
+                log_file.flush()
+                log_file.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
