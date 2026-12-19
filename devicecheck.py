@@ -262,12 +262,11 @@ def show_reasons(reasons):
 
 
 def show_capture_summary(c):
-    return "%s  id=%s  phase=%s  verdict=%s  block=%s  score=%s  ip=%s  reasons=[%s]" % (
+    return "%s  id=%s  phase=%s  verdict=%s  score=%s  ip=%s  reasons=[%s]" % (
         ps_str(c.get("at")),
         ps_str(c.get("id")),
         ps_str(c.get("phase")),
         ps_str(c.get("verdict")),
-        ps_str(c.get("block")),
         ps_str(c.get("score")),
         ps_str(c.get("ip")),
         show_reasons(c.get("reasons")),
@@ -283,11 +282,10 @@ def show_capture(c, raw_json):
     print("Request    : %s" % ps_str(c.get("method")))
     print("Phase/kind : %s / %s" % (ps_str(c.get("phase")), ps_str(c.get("kind"))))
     print(
-        "Captured   : verdict=%s kick=%s block=%s score=%s"
+        "Captured   : verdict=%s kick=%s score=%s"
         % (
             ps_str(c.get("verdict")),
             ps_str(c.get("kick")),
-            ps_str(c.get("block")),
             ps_str(c.get("score")),
         )
     )
@@ -368,11 +366,10 @@ def invoke_capture_replay(c, target_url):
     except urllib.error.URLError as e:
         print("Replay failed : %s" % e.reason)
         print(
-            "Captured      : verdict=%s kick=%s block=%s score=%s"
+            "Captured      : verdict=%s kick=%s score=%s"
             % (
                 ps_str(c.get("verdict")),
                 ps_str(c.get("kick")),
-                ps_str(c.get("block")),
                 ps_str(c.get("score")),
             )
         )
@@ -383,7 +380,6 @@ def invoke_capture_replay(c, target_url):
             "capturedId": c.get("id"),
             "capturedVerdict": c.get("verdict"),
             "capturedKick": c.get("kick"),
-            "capturedBlock": c.get("block"),
             "capturedScore": c.get("score"),
             "replayError": str(e.reason),
             "capture": c,
@@ -410,11 +406,10 @@ def invoke_capture_replay(c, target_url):
             )
         )
         print(
-            "Captured       : verdict=%s kick=%s block=%s score=%s"
+            "Captured       : verdict=%s kick=%s score=%s"
             % (
                 ps_str(c.get("verdict")),
                 ps_str(c.get("kick")),
-                ps_str(c.get("block")),
                 ps_str(c.get("score")),
             )
         )
@@ -448,7 +443,6 @@ def invoke_capture_replay(c, target_url):
         "capturedId": c.get("id"),
         "capturedVerdict": c.get("verdict"),
         "capturedKick": c.get("kick"),
-        "capturedBlock": c.get("block"),
         "capturedScore": c.get("score"),
         "replayStatus": status,
         "replayVerdict": j.get("verdict") if isinstance(j, dict) else None,
@@ -469,8 +463,8 @@ def append_replay_capture(record, path_override):
     if directory and not os.path.isdir(directory):
         os.makedirs(directory, exist_ok=True)
     with open(path, "a", encoding="utf-8", newline="") as f:
-        # 3 empty lines between entries, matching the server's capture file layout
-        f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n\n\n\n")
+        # 1 empty line between entries, matching the server's capture file layout
+        f.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n\n")
     print("Replay recorded : %s" % path)
 
 
