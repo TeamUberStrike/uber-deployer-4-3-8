@@ -50,14 +50,14 @@ def main():
         if not os.path.isfile(tool_path):
             local_logger.error(f"Tool does not exist: {tool_path}")
             sys.exit(1)
-        remote_tools_path = f"{remote_deploy_path}tools"
-        cmd = f'powershell -Command "New-Item -ItemType Directory -Path {remote_tools_path} -Force"'
+        remote_artifacts_path = f"{remote_deploy_path}Artifacts"
+        cmd = f'powershell -Command "New-Item -ItemType Directory -Path {remote_artifacts_path} -Force"'
         ssh_execute(ssh, cmd, remote_logger)
         with SCPClient(ssh.get_transport()) as scp:
-            scp.put(tool_path, remote_tools_path)
-        cleanup_cmd = f'powershell -Command "Remove-Item -Path {remote_tools_path}\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue"'
+            scp.put(tool_path, remote_artifacts_path)
+        cleanup_cmd = f'powershell -Command "Remove-Item -Path {remote_deploy_path}tools\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue; Remove-Item -Path {remote_artifacts_path}\\{legacy_tool_name} -Force -ErrorAction SilentlyContinue"'
         ssh_execute(ssh, cleanup_cmd, remote_logger)
-        local_logger.info(f"uploaded {tool_name} to {remote_tools_path}")
+        local_logger.info(f"uploaded {tool_name} to {remote_artifacts_path}")
         ssh.close()
         return
 
@@ -153,7 +153,7 @@ def parse_arguments():
     parser.add_argument(
         "service_type",
         choices=["webservice", "portal", "callback", "tools"],
-        help="Type of service to deploy ('tools' uploads devicecheck.py to C:/production/tools)"
+        help="Type of service to deploy ('tools' uploads devicecheck.py to C:/production/Artifacts)"
     )
 
     group = parser.add_mutually_exclusive_group(required=False)
